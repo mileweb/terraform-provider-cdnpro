@@ -87,8 +87,9 @@ attribute reference.
   nothing (the plan carries the same unknown attribute plus a warning saying
   so). The private key is AES-128-CBC encrypted with key material derived from
   the request `Date` header, exactly as the API requires.
-- **Edge hostnames are polled** on `history[0]`; a successful deletion is
-  observed as a `404`.
+- **Edge hostnames are polled** on their `status` until it is `active`; `error`
+  fails the apply with the details of the failed operation. A successful
+  deletion is observed as a `404`.
 - **Purge and prefetch are Terraform Actions**, not resources: nothing is
   stored in state. Both wait for the task to finish (purges read their status
   top-level, prefetches under `metaData`) and fail the apply when the API's

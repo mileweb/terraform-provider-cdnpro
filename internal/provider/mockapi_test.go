@@ -85,6 +85,7 @@ type mockEdgeHostname struct {
 	history    []map[string]any
 	ticks      int // GETs until the newest history entry becomes terminal
 	deleting   bool
+	failNext   string // statusDetails with which the next operation fails
 	lastUpdate time.Time
 }
 
@@ -613,8 +614,13 @@ func (e *mockEdgeHostname) tick() {
 		e.history[0]["status"] = "inprogress"
 		return
 	}
-	e.history[0]["status"] = "succeeded"
 	e.history[0]["finishTime"] = "2026-01-01T00:00:10Z"
+	if e.failNext != "" {
+		e.history[0]["status"], e.history[0]["statusDetails"] = "failed", e.failNext
+		e.failNext, e.pending, e.deleting = "", nil, false
+		return
+	}
+	e.history[0]["status"] = "succeeded"
 	if e.pending != nil {
 		e.configs = e.pending
 		e.pending = nil
@@ -623,6 +629,18 @@ func (e *mockEdgeHostname) tick() {
 
 func (e *mockEdgeHostname) inFlight() bool {
 	return len(e.history) > 0 && (e.history[0]["status"] == "waiting" || e.history[0]["status"] == "inprogress")
+}
+
+// status mirrors how the API derives the edge hostname's status from the
+// newest history entry.
+func (e *mockEdgeHostname) status() string {
+	switch {
+	case e.history[0]["status"] == "failed":
+		return "error"
+	case !e.inFlight():
+		return "active"
+	}
+	return map[string]string{"creation": "creating", "update": "updating", "delete": "deleting"}[e.history[0]["operation"].(string)]
 }
 
 func (e *mockEdgeHostname) push(op string, cfg map[string]any) {
@@ -727,7 +745,7 @@ func (m *mockAPI) handleEdgeHostnames(w http.ResponseWriter, r *http.Request, re
 		}
 		w.Header().Set("Last-Modified", httpDate(e.lastUpdate))
 		writeJSON(w, 200, map[string]any{
-			"ownerCustomerId": 1, "configs": e.configs, "creationTime": "2026-01-01T00:00:00Z",
+			"ownerCustomerId": 1, "status": e.status(), "configs": e.configs, "creationTime": "2026-01-01T00:00:00Z",
 			"lastUpdateTime": e.lastUpdate.UTC().Format("2006-01-02T15:04:05Z"), "history": e.history,
 		})
 	case http.MethodPut:

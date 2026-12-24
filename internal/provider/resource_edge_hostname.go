@@ -43,6 +43,7 @@ type edgeHostnameModel struct {
 	DeliverByHTTPS     types.Object `tfsdk:"deliver_by_https"`
 	ForceDelete        types.Bool   `tfsdk:"force_delete"`
 	HasBeian           types.Bool   `tfsdk:"has_beian"`
+	Status             types.String `tfsdk:"status"`
 	History            types.List   `tfsdk:"history"`
 }
 
@@ -180,6 +181,12 @@ func buildEdgeHostnameSchema() schema.Schema {
 				Computed:            true,
 				MarkdownDescription: "Whether the edge hostname was created with China server groups. Read-only.",
 			},
+			"status": schema.StringAttribute{
+				Computed: true,
+				MarkdownDescription: "State of the edge hostname: `creating`, `updating` or `deleting` while the latest operation is in progress, " +
+					"`active` once it has succeeded, `error` when it has failed. After a failed update or deletion the edge hostname " +
+					"usually keeps serving its last successful configuration.",
+			},
 			"history": schema.ListNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Provisioning history, newest first.",
@@ -301,6 +308,7 @@ func (r *edgeHostnameResource) fromView(ctx context.Context, name string, view *
 		Description:        strOrNull(cfg.Description),
 		EstimatedBandwidth: strOrNull(cfg.EstimatedBandwidth),
 		HasBeian:           types.BoolValue(cfg.HasBeian),
+		Status:             strOrNull(view.Status),
 		ForceDelete:        prior.ForceDelete,
 	}
 	if m.ForceDelete.IsNull() || m.ForceDelete.IsUnknown() {

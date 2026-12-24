@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **`cdnpro_edge_hostname` exposes `status`** (NCAS-5822): `creating`,
+  `updating`, `active`, `deleting` or `error`, as returned by the API since
+  NCAS-5784. The provider now also waits on this field instead of
+  `history[0].status`; the history remains the source of the failure details,
+  and the fallback when the API returns no known status. Existing states pick
+  the attribute up on the next refresh, without a planned change.
+
 ## 1.0.0 (2026-11-05)
 
 First stable release of the CDN Pro Terraform provider, published to the

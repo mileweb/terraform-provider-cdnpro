@@ -56,6 +56,7 @@ resource "cdnpro_edge_hostname" "main" {
 
 - `has_beian` (Boolean) Whether the edge hostname was created with China server groups. Read-only.
 - `history` (Attributes List) Provisioning history, newest first. (see [below for nested schema](#nestedatt--history))
+- `status` (String) State of the edge hostname: `creating`, `updating` or `deleting` while the latest operation is in progress, `active` once it has succeeded, `error` when it has failed. After a failed update or deletion the edge hostname usually keeps serving its last successful configuration.
 
 <a id="nestedatt--client_zones"></a>
 ### Nested Schema for `client_zones`
