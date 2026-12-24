@@ -7,7 +7,14 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 )
+
+// actionVersionChecks skips tests that use actions on Terraform versions
+// without them; actions were introduced in 1.14.
+var actionVersionChecks = []tfversion.TerraformVersionCheck{
+	tfversion.SkipBelow(tfversion.Version1_14_0),
+}
 
 func TestAccDataSources(t *testing.T) {
 	m := testAccSetup(t)
@@ -103,6 +110,7 @@ func TestAccPurgeAction(t *testing.T) {
 		}
 	}
 	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   actionVersionChecks,
 		ProtoV6ProviderFactories: protoV6Factories(),
 		Steps: []resource.TestStep{
 			{
@@ -175,6 +183,7 @@ resource "terraform_data" "trigger" {
 }
 `
 	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   actionVersionChecks,
 		ProtoV6ProviderFactories: protoV6Factories(),
 		Steps: []resource.TestStep{{
 			Config: config,
@@ -229,6 +238,7 @@ resource "terraform_data" "trigger" {
 }
 `
 	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   actionVersionChecks,
 		ProtoV6ProviderFactories: protoV6Factories(),
 		Steps: []resource.TestStep{{
 			Config:      config,

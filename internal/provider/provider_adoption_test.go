@@ -338,6 +338,7 @@ resource "terraform_data" "trigger" {
 }
 `
 	resource.Test(t, resource.TestCase{
+		TerraformVersionChecks:   actionVersionChecks,
 		ProtoV6ProviderFactories: protoV6Factories(),
 		Steps: []resource.TestStep{{
 			Config: config,
