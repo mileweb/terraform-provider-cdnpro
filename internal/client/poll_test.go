@@ -27,6 +27,13 @@ func TestClassify(t *testing.T) {
 		{KindValidation, "succeeded", Succeeded},
 		{KindValidation, "failed", Failed},
 
+		{KindEdgeHostname, "creating", Pending},
+		{KindEdgeHostname, "updating", Pending},
+		{KindEdgeHostname, "deleting", Pending},
+		{KindEdgeHostname, "active", Succeeded},
+		{KindEdgeHostname, "error", Failed},
+		{KindEdgeHostname, "succeeded", Unknown},
+
 		{KindEdgeHostnameHistory, "inprogress", Pending},
 		{KindEdgeHostnameHistory, "succeeded", Succeeded},
 		{KindEdgeHostnameHistory, "failed", Failed},

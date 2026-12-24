@@ -283,6 +283,7 @@ func TestAccEdgeHostname(t *testing.T) {
 				Config: providerHCL(m) + edgeHostnameHCL(100, "first"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "has_beian", "false"),
+					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "status", "active"),
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "history.#", "1"),
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "history.0.operation", "creation"),
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "history.0.status", "succeeded"),
@@ -294,6 +295,7 @@ func TestAccEdgeHostname(t *testing.T) {
 				Config: providerHCL(m) + edgeHostnameHCL(50, "second"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "client_zones.0.weight", "50"),
+					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "status", "active"),
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "history.#", "2"),
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "history.0.operation", "update"),
 					resource.TestCheckResourceAttr("cdnpro_edge_hostname.main", "history.0.status", "succeeded"),
@@ -306,6 +308,47 @@ func TestAccEdgeHostname(t *testing.T) {
 				ImportStateVerify:                    true,
 				ImportStateVerifyIdentifierAttribute: "edge_hostname",
 				ImportStateVerifyIgnore:              []string{"force_delete"},
+			},
+		},
+	})
+}
+
+// TestAccEdgeHostnameUpdateFailure checks that a failed update fails the apply
+// with the API's details, shows up as status "error" on the next refresh, and
+// is repaired by applying again.
+func TestAccEdgeHostnameUpdateFailure(t *testing.T) {
+	m := testAccSetup(t)
+	const addr = "cdnpro_edge_hostname.main"
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: protoV6Factories(),
+		Steps: []resource.TestStep{
+			{
+				Config: providerHCL(m) + edgeHostnameHCL(100, "first"),
+				Check:  resource.TestCheckResourceAttr(addr, "status", "active"),
+			},
+			{
+				PreConfig: func() {
+					m.mu.Lock()
+					defer m.mu.Unlock()
+					m.edgeHosts["acc.edge.example.com"].failNext = "backend rejected the zones"
+				},
+				Config:      providerHCL(m) + edgeHostnameHCL(50, "second"),
+				ExpectError: regexp.MustCompile(`update failed: backend\s+rejected\s+the\s+zones`),
+			},
+			{
+				RefreshState:       true,
+				ExpectNonEmptyPlan: true,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "status", "error"),
+					resource.TestCheckResourceAttr(addr, "client_zones.0.weight", "100"),
+				),
+			},
+			{
+				Config: providerHCL(m) + edgeHostnameHCL(50, "second"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "status", "active"),
+					resource.TestCheckResourceAttr(addr, "client_zones.0.weight", "50"),
+				),
 			},
 		},
 	})

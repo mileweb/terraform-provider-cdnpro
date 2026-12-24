@@ -17,8 +17,11 @@ const (
 	KindDeploymentTask TaskKind = iota
 	// KindValidation: waiting -> "in progress" (with a space) -> succeeded | failed.
 	KindValidation
+	// KindEdgeHostname: creating | updating | deleting -> active | error, read
+	// from the top-level status of the edge hostname.
+	KindEdgeHostname
 	// KindEdgeHostnameHistory: same vocabulary as deployment tasks, read from
-	// history[0].status on the edge hostname itself.
+	// history[0].status when the edge hostname carries no usable status.
 	KindEdgeHostnameHistory
 	// KindPurge and KindPrefetch: waiting -> inprogress -> finished. There is no
 	// failed state; success is judged separately from successRate.
@@ -32,6 +35,8 @@ func (k TaskKind) String() string {
 		return "deployment task"
 	case KindValidation:
 		return "validation"
+	case KindEdgeHostname:
+		return "edge hostname"
 	case KindEdgeHostnameHistory:
 		return "edge hostname operation"
 	case KindPurge:
@@ -75,6 +80,13 @@ var vocabularies = map[TaskKind]map[string]Outcome{
 		"in progress": Pending,
 		"succeeded":   Succeeded,
 		"failed":      Failed,
+	},
+	KindEdgeHostname: {
+		"creating": Pending,
+		"updating": Pending,
+		"deleting": Pending,
+		"active":   Succeeded,
+		"error":    Failed,
 	},
 	KindEdgeHostnameHistory: {
 		"waiting":    Pending,

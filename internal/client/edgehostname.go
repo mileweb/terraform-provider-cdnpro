@@ -45,6 +45,7 @@ type DeliverByHTTPS struct {
 // EdgeHostnameView is the body of GET /cdn/edgeHostnames/{edgeHostname}.
 type EdgeHostnameView struct {
 	OwnerCustomerID int64               `json:"ownerCustomerId"`
+	Status          string              `json:"status"`
 	Configs         EdgeHostnameConfigs `json:"configs"`
 	CreationTime    string              `json:"creationTime"`
 	LastUpdateTime  string              `json:"lastUpdateTime"`
@@ -84,10 +85,27 @@ func (v *EdgeHostnameView) Latest() *EdgeHostnameEvent {
 	return &v.History[0]
 }
 
-// InFlight reports whether the newest history entry is still pending.
-func (v *EdgeHostnameView) InFlight() bool {
+// Outcome classifies the state of the edge hostname from its status. When the
+// API sends no status, or one this provider does not know, the newest history
+// entry decides instead; without history there is nothing to wait for.
+func (v *EdgeHostnameView) Outcome() Outcome {
+	if o := Classify(KindEdgeHostname, v.Status); o != Unknown {
+		return o
+	}
 	e := v.Latest()
-	return e != nil && Classify(KindEdgeHostnameHistory, e.Status) == Pending
+	if e == nil {
+		return Succeeded
+	}
+	return Classify(KindEdgeHostnameHistory, e.Status)
+}
+
+// failure describes the failed operation, which is the newest history entry.
+func (v *EdgeHostnameView) failure(name string) *EdgeHostnameFailedError {
+	err := &EdgeHostnameFailedError{EdgeHostname: name, Operation: "operation"}
+	if e := v.Latest(); e != nil {
+		err.Operation, err.Details = e.Operation, e.StatusDetails
+	}
+	return err
 }
 
 const edgeHostnamesPath = "/cdn/edgeHostnames"
@@ -145,7 +163,8 @@ func (c *Client) DeleteEdgeHostname(ctx context.Context, name string, skipUsageC
 	return err
 }
 
-// EdgeHostnameFailedError is returned when history[0] reaches "failed".
+// EdgeHostnameFailedError is returned when the edge hostname's status reaches
+// "error". Operation and Details come from the newest history entry.
 type EdgeHostnameFailedError struct {
 	EdgeHostname string
 	Operation    string
@@ -160,9 +179,9 @@ func (e *EdgeHostnameFailedError) Error() string {
 	return msg
 }
 
-// WaitForEdgeHostname polls GET until history[0] leaves waiting/inprogress and
-// returns the final view (with its Last-Modified). A failed entry is returned
-// as *EdgeHostnameFailedError.
+// WaitForEdgeHostname polls GET until the status leaves creating, updating or
+// deleting and returns the final view (with its Last-Modified). The status
+// "error" is returned as *EdgeHostnameFailedError.
 func (c *Client) WaitForEdgeHostname(ctx context.Context, name string, cfg PollConfig) (*EdgeHostnameView, string, error) {
 	var view *EdgeHostnameView
 	var lastModified string
@@ -172,15 +191,11 @@ func (c *Client) WaitForEdgeHostname(ctx context.Context, name string, cfg PollC
 			return false, err
 		}
 		view, lastModified = v, lm
-		e := v.Latest()
-		if e == nil {
-			return true, nil
-		}
-		switch Classify(KindEdgeHostnameHistory, e.Status) {
+		switch v.Outcome() {
 		case Pending:
 			return false, nil
 		case Failed:
-			return false, &EdgeHostnameFailedError{EdgeHostname: name, Operation: e.Operation, Details: e.StatusDetails}
+			return false, v.failure(name)
 		default:
 			return true, nil
 		}
@@ -192,8 +207,8 @@ func (c *Client) WaitForEdgeHostname(ctx context.Context, name string, cfg PollC
 }
 
 // WaitForEdgeHostnameDeletion polls GET until it returns 404 (the only success
-// signal for deletion). A history[0] of "failed" while the resource still
-// exists is returned as *EdgeHostnameFailedError.
+// signal for deletion). The status "error" while the resource still exists is
+// returned as *EdgeHostnameFailedError.
 func (c *Client) WaitForEdgeHostnameDeletion(ctx context.Context, name string, cfg PollConfig) error {
 	return Poll(ctx, cfg, func(ctx context.Context) (bool, error) {
 		v, _, err := c.GetEdgeHostname(ctx, name)
@@ -203,8 +218,8 @@ func (c *Client) WaitForEdgeHostnameDeletion(ctx context.Context, name string, c
 		if err != nil {
 			return false, err
 		}
-		if e := v.Latest(); e != nil && Classify(KindEdgeHostnameHistory, e.Status) == Failed {
-			return false, &EdgeHostnameFailedError{EdgeHostname: name, Operation: e.Operation, Details: e.StatusDetails}
+		if v.Outcome() == Failed {
+			return false, v.failure(name)
 		}
 		return false, nil
 	})
